@@ -1,5 +1,5 @@
 import {
-  listOpenBatches,
+  listPublicBatches,
   getPublicBatch,
   listMyBatches,
   createBatch,
@@ -11,7 +11,7 @@ import {
 
 export async function getBatches(req, res, next) {
   try {
-    res.json(await listOpenBatches());
+    res.json(await listPublicBatches(req.query || {}));
   } catch (err) {
     next(err);
   }

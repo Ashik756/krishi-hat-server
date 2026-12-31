@@ -1,7 +1,9 @@
 import mongoose from "mongoose";
 import Batch from "./batch.model.js";
-import Crop from "../crop/crop.model.js";
+import Crop, { CROP_CATEGORIES } from "../crop/crop.model.js";
 import { httpError } from "../../lib/http-error.js";
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const positiveNumber = (value, label, { allowZero = false } = {}) => {
   const num = Number(value);
@@ -79,14 +81,59 @@ function assertOwner(batch, user) {
 
 const ordersCollection = () => mongoose.connection.collection("orders");
 
-export function listOpenBatches() {
-  return Batch.find({ status: "open" }).sort({ createdAt: -1 }).lean();
+const SORT_OPTIONS = {
+  "price-asc": { pricePerKg: 1, _id: -1 },
+  "price-desc": { pricePerKg: -1, _id: -1 },
+  "harvest-asc": { harvestDate: 1, _id: -1 },
+  newest: { createdAt: -1, _id: -1 },
+};
+
+// Public listing: open batches only (sold-out included). Query is built in MongoDB.
+export async function listPublicBatches(query = {}) {
+  const page = Math.max(1, parseInt(query.page, 10) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(query.limit, 10) || 9));
+  const filter = { status: "open" };
+
+  const search = String(query.search || "").trim();
+  if (search) {
+    const regex = { $regex: escapeRegex(search), $options: "i" };
+    filter.$or = [{ title: regex }, { cropName: regex }];
+  }
+
+  const category = String(query.category || "").trim();
+  if (category) {
+    if (!CROP_CATEGORIES.includes(category)) {
+      return { batches: [], total: 0, page, totalPages: 0 };
+    }
+    filter.category = category;
+  }
+
+  const district = String(query.district || "").trim();
+  if (district) filter.district = district;
+
+  if (query.available === "true") filter.availableKg = { $gt: 0 };
+
+  const sort = SORT_OPTIONS[query.sort] || SORT_OPTIONS.newest;
+  const [batches, total] = await Promise.all([
+    Batch.find(filter)
+      .sort(sort)
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    Batch.countDocuments(filter),
+  ]);
+
+  return { batches, total, page, totalPages: Math.ceil(total / limit) };
 }
 
 export async function getPublicBatch(id) {
   const batch = await findBatchOr404(id);
   if (!batch) throw httpError(404, "Batch not found");
-  return batch.toObject();
+  const obj = batch.toObject();
+  return {
+    ...obj,
+    harvestPassed: new Date(obj.harvestDate).getTime() < Date.now(),
+  };
 }
 
 export function listMyBatches(operatorEmail) {
