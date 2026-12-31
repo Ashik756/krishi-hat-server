@@ -166,20 +166,12 @@ export async function updateBatch(user, id, data) {
 
   const input = readBatchInput(data, { partial: true });
 
+  const set = {};
   if (input.cropId && String(input.cropId) !== String(batch.cropId)) {
     const crop = await getActiveCrop(input.cropId);
-    batch.cropId = crop._id;
-    batch.cropName = crop.name;
-    batch.category = crop.category;
-  }
-
-  if (input.totalKg !== undefined) {
-    const soldKg = batch.totalKg - batch.availableKg;
-    if (input.totalKg < soldKg) {
-      throw httpError(400, `Total kg cannot be lower than the ${soldKg} kg already sold`);
-    }
-    batch.totalKg = input.totalKg;
-    batch.availableKg = input.totalKg - soldKg;
+    set.cropId = crop._id;
+    set.cropName = crop.name;
+    set.category = crop.category;
   }
 
   for (const key of [
@@ -192,11 +184,52 @@ export async function updateBatch(user, id, data) {
     "minOrderKg",
     "deliveryCharge",
   ]) {
-    if (input[key] !== undefined) batch[key] = input[key];
+    if (input[key] !== undefined) set[key] = input[key];
   }
 
-  await batch.save();
-  return batch.toObject();
+  if (input.totalKg === undefined) {
+    const updated = await Batch.findOneAndUpdate(
+      { _id: batch._id, operatorEmail: user.email, status: "open" },
+      { $set: set },
+      { new: true, runValidators: true },
+    ).lean();
+    if (!updated) throw httpError(409, "Batch is no longer open for editing");
+    return updated;
+  }
+
+  const newTotalKg = input.totalKg;
+  // Single atomic update: totalKg and availableKg are computed from the values
+  // in the database at write time, so a concurrent payment's $inc on availableKg
+  // is never overwritten by a stale read-subtract-save.
+  const updated = await Batch.findOneAndUpdate(
+    {
+      _id: batch._id,
+      operatorEmail: user.email,
+      status: "open",
+      $expr: { $gte: [newTotalKg, { $subtract: ["$totalKg", "$availableKg"] }] },
+    },
+    [
+      {
+        $set: {
+          ...set,
+          totalKg: newTotalKg,
+          availableKg: {
+            $subtract: [newTotalKg, { $subtract: ["$totalKg", "$availableKg"] }],
+          },
+        },
+      },
+    ],
+    { new: true, updatePipeline: true },
+  ).lean();
+
+  if (!updated) {
+    const fresh = await Batch.findById(batch._id).lean();
+    if (!fresh) throw httpError(404, "Batch not found");
+    if (fresh.status !== "open") throw httpError(400, "Only open batches can be edited");
+    const soldKg = fresh.totalKg - fresh.availableKg;
+    throw httpError(400, `Total kg cannot be lower than the ${soldKg} kg already sold`);
+  }
+  return updated;
 }
 
 export async function deleteBatch(user, id) {
