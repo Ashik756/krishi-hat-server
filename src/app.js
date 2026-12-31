@@ -11,6 +11,7 @@ import adminRoutes from "./modules/admin/admin.route.js";
 import uploadRoutes from "./modules/upload/upload.route.js";
 import batchRoutes from "./modules/batch/batch.route.js";
 import orderRoutes from "./modules/order/order.route.js";
+import operatorRoutes from "./modules/operator/operator.route.js";
 import { paymentCallbackRouter, paymentsRouter } from "./modules/payment/payment.route.js";
 
 const app = express();
@@ -50,6 +51,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/batches", batchRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/operator", operatorRoutes);
 app.use("/api/payment", paymentCallbackRouter);
 app.use("/api/payments", paymentsRouter);
 

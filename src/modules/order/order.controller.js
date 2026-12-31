@@ -1,4 +1,4 @@
-import { createOrder, listMyOrders, getMyOrderByTranId } from "./order.service.js";
+import { createOrder, listMyOrders, getMyOrderByTranId, getMyOrderStats } from "./order.service.js";
 
 export async function postOrder(req, res, next) {
   try {
@@ -11,6 +11,14 @@ export async function postOrder(req, res, next) {
 export async function getMyOrders(req, res, next) {
   try {
     res.json(await listMyOrders(req.dbUser.email));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getMyStats(req, res, next) {
+  try {
+    res.json(await getMyOrderStats(req.dbUser.email));
   } catch (err) {
     next(err);
   }

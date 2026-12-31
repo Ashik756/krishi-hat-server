@@ -128,3 +128,42 @@ export async function getMyOrderByTranId(email, tranId) {
   if (!order) throw httpError(404, "Order not found");
   return order;
 }
+
+// Buyer overview numbers built from one aggregation over their own orders.
+export async function getMyOrderStats(email) {
+  const [stats = {}] = await Order.aggregate([
+    { $match: { buyerEmail: email } },
+    {
+      $group: {
+        _id: null,
+        totalOrders: { $sum: 1 },
+        activeOrders: {
+          $sum: { $cond: [{ $in: ["$status", ["confirmed", "dispatched"]] }, 1, 0] },
+        },
+        confirmedOrders: { $sum: { $cond: [{ $eq: ["$status", "confirmed"] }, 1, 0] } },
+        dispatchedOrders: { $sum: { $cond: [{ $eq: ["$status", "dispatched"] }, 1, 0] } },
+        paidOrders: { $sum: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, 1, 0] } },
+        totalKgPurchased: {
+          $sum: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$quantityKg", 0] },
+        },
+        totalSpent: {
+          $sum: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$totalAmount", 0] },
+        },
+        refundPending: {
+          $sum: { $cond: [{ $eq: ["$paymentStatus", "refund_pending"] }, 1, 0] },
+        },
+      },
+    },
+  ]);
+
+  return {
+    totalOrders: stats.totalOrders || 0,
+    activeOrders: stats.activeOrders || 0,
+    confirmedOrders: stats.confirmedOrders || 0,
+    dispatchedOrders: stats.dispatchedOrders || 0,
+    paidOrders: stats.paidOrders || 0,
+    totalKgPurchased: stats.totalKgPurchased || 0,
+    totalSpent: stats.totalSpent || 0,
+    refundPending: stats.refundPending || 0,
+  };
+}
