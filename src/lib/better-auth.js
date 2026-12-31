@@ -21,6 +21,15 @@ export async function getAuth() {
     trustedOrigins: [...new Set([env.betterAuthUrl, env.clientUrl, "http://localhost:3000"])],
     database: mongodbAdapter(mongoose.connection.db, { usePlural: true }),
     emailAndPassword: { enabled: true, minPasswordLength: 6 },
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: ["google"],
+        // Local email/password accounts are not email-verified, so allow a Google
+        // sign-in with the same email to link to the existing account.
+        requireLocalEmailVerified: false,
+      },
+    },
     socialProviders: {
       google: {
         clientId: env.googleClientId,
