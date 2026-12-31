@@ -447,6 +447,42 @@ const BATCHES = [
     status: "delivered",
     createdDaysAgo: 42,
   },
+  {
+    key: "chilliReserve",
+    operator: "operator1",
+    crop: "Bogura Red Chilli",
+    title: "Bogura Red Chilli — Jhal King Reserve",
+    description:
+      "A fiery reserve lot of sun-dried Jhal King chillies from Bogura, sorted for deep red colour and stored dry until dispatch.",
+    image: IMAGES.chilli,
+    district: "Bogura",
+    harvestInDays: 18,
+    totalKg: 150,
+    availableKg: 150,
+    pricePerKg: 300,
+    minOrderKg: 1,
+    deliveryCharge: 100,
+    status: "open",
+    createdDaysAgo: 2,
+  },
+  {
+    key: "pineappleJuice",
+    operator: "operator2",
+    crop: "Sylhet Pineapple",
+    title: "Sylhet Giant Kew Pineapple — Juice Batch",
+    description:
+      "Large, juicy Giant Kew pineapples from Sylhet hill gardens — ideal for fresh juice, pickles, and family gatherings. Hand-picked at golden ripeness.",
+    image: IMAGES.pineapple,
+    district: "Sylhet",
+    harvestInDays: 11,
+    totalKg: 600,
+    availableKg: 600,
+    pricePerKg: 45,
+    minOrderKg: 10,
+    deliveryCharge: 130,
+    status: "open",
+    createdDaysAgo: 1,
+  },
 ];
 
 // ---------------------------------------------------------------------------
