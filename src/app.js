@@ -11,6 +11,8 @@ const app = express();
 
 const allowedOrigins = [...new Set([env.clientUrl, "http://localhost:3000"].filter(Boolean))];
 
+// Required behind Vercel's proxy for correct protocol/IP handling.
+app.set("trust proxy", 1);
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 
 // BetterAuth handles /api/auth/* (mounted before express.json so it gets the raw body).
