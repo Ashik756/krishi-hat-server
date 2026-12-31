@@ -15,4 +15,12 @@ export const env = {
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
   imgbbApiKey: process.env.IMGBB_API_KEY || "",
   adminName: process.env.ADMIN_NAME || "KrishiHaat Admin",
+  sslStoreId: (process.env.SSLCOMMERZ_STORE_ID || "").trim(),
+  sslStorePassword: (process.env.SSLCOMMERZ_STORE_PASSWORD || "").trim(),
+  sslIsLive: String(process.env.SSLCOMMERZ_IS_LIVE || "false").toLowerCase() === "true",
+  sslBaseUrl:
+    trimSlash(process.env.SSLCOMMERZ_BASE_URL) ||
+    (String(process.env.SSLCOMMERZ_IS_LIVE || "false").toLowerCase() === "true"
+      ? "https://securepay.sslcommerz.com"
+      : "https://sandbox.sslcommerz.com"),
 };
