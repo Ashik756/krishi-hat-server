@@ -67,6 +67,14 @@ export async function getAuth() {
             };
           },
         },
+        update: {
+          before: async (data) => {
+            // Role/verification can only change through the admin-only API, never via auth updateUser.
+            if (data.role !== undefined || data.isVerified !== undefined) {
+              throw new APIError("FORBIDDEN", { message: "Role cannot be changed" });
+            }
+          },
+        },
       },
     },
     plugins: [
