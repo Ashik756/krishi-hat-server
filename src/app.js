@@ -6,6 +6,9 @@ import { toNodeHandler } from "better-auth/node";
 import { env } from "./config/env.js";
 import { getAuth } from "./lib/better-auth.js";
 import userRoutes from "./modules/users/user.route.js";
+import cropRoutes from "./modules/crop/crop.route.js";
+import adminRoutes from "./modules/admin/admin.route.js";
+import uploadRoutes from "./modules/upload/upload.route.js";
 
 const app = express();
 
@@ -39,6 +42,9 @@ app.get("/health", (req, res) => {
 });
 
 app.use("/api/users", userRoutes);
+app.use("/api/crops", cropRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/upload", uploadRoutes);
 
 // Feature routes are added here in later steps.
 
@@ -47,8 +53,19 @@ app.use((req, res) => {
 });
 
 app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(err.status || 500).json({ message: err.message || "Internal server error" });
+  if (err.name === "MulterError") {
+    const message =
+      err.code === "LIMIT_FILE_SIZE"
+        ? "Image must be 5MB or smaller"
+        : "Invalid image upload";
+    return res.status(400).json({ message });
+  }
+  if (err.name === "ValidationError") {
+    return res.status(400).json({ message: err.message });
+  }
+  const status = err.status || 500;
+  if (status >= 500) console.error(err);
+  res.status(status).json({ message: err.message || "Internal server error" });
 });
 
 export default app;
