@@ -1,0 +1,235 @@
+import mongoose from "mongoose";
+import Batch from "./batch.model.js";
+import Crop from "../crop/crop.model.js";
+import { httpError } from "../../lib/http-error.js";
+
+const positiveNumber = (value, label, { allowZero = false } = {}) => {
+  const num = Number(value);
+  if (!Number.isFinite(num) || (allowZero ? num < 0 : num <= 0)) {
+    throw httpError(400, `${label} must be a ${allowZero ? "non-negative" : "positive"} number`);
+  }
+  return num;
+};
+
+const requiredText = (value, label) => {
+  const text = String(value ?? "").trim();
+  if (!text) throw httpError(400, `${label} is required`);
+  return text;
+};
+
+const futureDate = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw httpError(400, "Harvest date is invalid");
+  if (date.getTime() <= Date.now()) throw httpError(400, "Harvest date must be a future date");
+  return date;
+};
+
+function readBatchInput(data = {}, { partial = false } = {}) {
+  const out = {};
+
+  if (data.cropId !== undefined || !partial) {
+    if (!mongoose.isValidObjectId(data.cropId)) throw httpError(400, "Select a valid crop");
+    out.cropId = data.cropId;
+  }
+  if (data.title !== undefined || !partial) out.title = requiredText(data.title, "Title");
+  if (data.description !== undefined || !partial) {
+    out.description = requiredText(data.description, "Description");
+  }
+  if (data.image !== undefined || !partial) out.image = requiredText(data.image, "Image");
+  if (data.district !== undefined || !partial) {
+    out.district = requiredText(data.district, "District");
+  }
+  if (data.harvestDate !== undefined || !partial) {
+    out.harvestDate = futureDate(data.harvestDate);
+  }
+  if (data.totalKg !== undefined || !partial) {
+    out.totalKg = positiveNumber(data.totalKg, "Total kg");
+  }
+  if (data.pricePerKg !== undefined || !partial) {
+    out.pricePerKg = positiveNumber(data.pricePerKg, "Price per kg");
+  }
+  if (data.minOrderKg !== undefined || !partial) {
+    out.minOrderKg = positiveNumber(data.minOrderKg, "Minimum order kg");
+  }
+  if (data.deliveryCharge !== undefined || !partial) {
+    out.deliveryCharge = positiveNumber(data.deliveryCharge, "Delivery charge", {
+      allowZero: true,
+    });
+  }
+
+  return out;
+}
+
+async function getActiveCrop(cropId) {
+  const crop = await Crop.findById(cropId).lean();
+  if (!crop || !crop.isActive) throw httpError(400, "Selected crop is not available");
+  return crop;
+}
+
+function findBatchOr404(id) {
+  if (!mongoose.isValidObjectId(id)) throw httpError(404, "Batch not found");
+  return Batch.findById(id);
+}
+
+function assertOwner(batch, user) {
+  if (batch.operatorEmail !== user.email) {
+    throw httpError(403, "You can only manage your own batches");
+  }
+}
+
+const ordersCollection = () => mongoose.connection.collection("orders");
+
+export function listOpenBatches() {
+  return Batch.find({ status: "open" }).sort({ createdAt: -1 }).lean();
+}
+
+export async function getPublicBatch(id) {
+  const batch = await findBatchOr404(id);
+  if (!batch) throw httpError(404, "Batch not found");
+  return batch.toObject();
+}
+
+export function listMyBatches(operatorEmail) {
+  return Batch.find({ operatorEmail }).sort({ createdAt: -1 }).lean();
+}
+
+export async function createBatch(user, data) {
+  const input = readBatchInput(data);
+  const crop = await getActiveCrop(input.cropId);
+
+  const batch = await Batch.create({
+    ...input,
+    cropName: crop.name,
+    category: crop.category,
+    availableKg: input.totalKg,
+    status: "open",
+    // Operator identity is always copied from the logged-in DB user, never the client.
+    operatorName: user.name,
+    operatorEmail: user.email,
+    farmName: user.farmName || "",
+  });
+  return batch.toObject();
+}
+
+export async function updateBatch(user, id, data) {
+  const batch = await findBatchOr404(id);
+  if (!batch) throw httpError(404, "Batch not found");
+  assertOwner(batch, user);
+  if (batch.status !== "open") throw httpError(400, "Only open batches can be edited");
+
+  const input = readBatchInput(data, { partial: true });
+
+  if (input.cropId && String(input.cropId) !== String(batch.cropId)) {
+    const crop = await getActiveCrop(input.cropId);
+    batch.cropId = crop._id;
+    batch.cropName = crop.name;
+    batch.category = crop.category;
+  }
+
+  if (input.totalKg !== undefined) {
+    const soldKg = batch.totalKg - batch.availableKg;
+    if (input.totalKg < soldKg) {
+      throw httpError(400, `Total kg cannot be lower than the ${soldKg} kg already sold`);
+    }
+    batch.totalKg = input.totalKg;
+    batch.availableKg = input.totalKg - soldKg;
+  }
+
+  for (const key of [
+    "title",
+    "description",
+    "image",
+    "district",
+    "harvestDate",
+    "pricePerKg",
+    "minOrderKg",
+    "deliveryCharge",
+  ]) {
+    if (input[key] !== undefined) batch[key] = input[key];
+  }
+
+  await batch.save();
+  return batch.toObject();
+}
+
+export async function deleteBatch(user, id) {
+  const batch = await findBatchOr404(id);
+  if (!batch) throw httpError(404, "Batch not found");
+  assertOwner(batch, user);
+
+  const confirmedOrders = await ordersCollection().countDocuments({
+    batchId: batch._id,
+    $or: [
+      { status: { $in: ["confirmed", "dispatched", "delivered"] } },
+      { paymentStatus: "paid" },
+    ],
+  });
+  if (confirmedOrders > 0) {
+    throw httpError(400, "Batch has confirmed orders and cannot be deleted");
+  }
+
+  await batch.deleteOne();
+  return { message: "Batch deleted" };
+}
+
+const TRANSITIONS = {
+  dispatched: { from: "open" },
+  cancelled: { from: "open" },
+  delivered: { from: "dispatched" },
+};
+
+export async function changeBatchStatus(user, id, nextStatus) {
+  const batch = await findBatchOr404(id);
+  if (!batch) throw httpError(404, "Batch not found");
+  assertOwner(batch, user);
+
+  const transition = TRANSITIONS[nextStatus];
+  if (!transition) throw httpError(400, "Invalid batch status");
+  if (batch.status !== transition.from) {
+    throw httpError(409, `Cannot change batch from "${batch.status}" to "${nextStatus}"`);
+  }
+
+  batch.status = nextStatus;
+  await batch.save();
+
+  const batchObjectId = new mongoose.Types.ObjectId(String(batch._id));
+  if (nextStatus === "dispatched") {
+    await ordersCollection().updateMany(
+      { batchId: batchObjectId, status: "confirmed" },
+      { $set: { status: "dispatched" } },
+    );
+  } else if (nextStatus === "cancelled") {
+    await ordersCollection().updateMany(
+      { batchId: batchObjectId, status: "confirmed" },
+      { $set: { status: "cancelled", paymentStatus: "refund_pending" } },
+    );
+  } else if (nextStatus === "delivered") {
+    await ordersCollection().updateMany(
+      { batchId: batchObjectId, status: "dispatched" },
+      { $set: { status: "delivered" } },
+    );
+  }
+
+  return batch.toObject();
+}
+
+export async function getBatchOrders(user, id) {
+  const batch = await findBatchOr404(id);
+  if (!batch) throw httpError(404, "Batch not found");
+  assertOwner(batch, user);
+
+  const orders = await ordersCollection()
+    .find({ batchId: batch._id })
+    .sort({ createdAt: -1 })
+    .toArray();
+
+  const paidOrders = orders.filter((order) => order.paymentStatus === "paid");
+  const summary = {
+    totalOrders: orders.length,
+    totalKgSold: paidOrders.reduce((sum, order) => sum + (order.quantityKg || 0), 0),
+    kgLeft: batch.availableKg,
+    revenue: paidOrders.reduce((sum, order) => sum + (order.totalAmount || 0), 0),
+  };
+
+  return { batch: batch.toObject(), orders, summary };
+}

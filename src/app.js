@@ -9,6 +9,7 @@ import userRoutes from "./modules/users/user.route.js";
 import cropRoutes from "./modules/crop/crop.route.js";
 import adminRoutes from "./modules/admin/admin.route.js";
 import uploadRoutes from "./modules/upload/upload.route.js";
+import batchRoutes from "./modules/batch/batch.route.js";
 
 const app = express();
 
@@ -45,6 +46,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/crops", cropRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
+app.use("/api/batches", batchRoutes);
 
 // Feature routes are added here in later steps.
 
