@@ -13,17 +13,21 @@ This repository contains the **server API**. The Next.js 16 client lives in a se
 
 Health check: `GET /health` → `{ "status": "ok", "db": "connected" }`.
 
-## Admin credentials
+## Demo credentials
 
-Real credentials are **not committed to this repository**. They are stored in `.env` on the server and used by the create-admin script.
+Use these accounts on the live site (`https://krishi-hat-client-eight.vercel.app/login`). They match the accounts created by `npm run seed`; the admin values come from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`.
 
-| Role | Email | Password |
-| :--- | :--- | :--- |
-| Admin | `<ADMIN_EMAIL>` | `<ADMIN_PASSWORD>` |
+| Role | Name | Email | Password | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Admin | Krishi Haat Admin | `ashikurrahaman9988@gmail.com` | `Admin@1234` | Manage crops, verify operators, view all data |
+| Operator | Rafiqul Islam | `operator1@krishihaat.com` | `Operator@123` | Verified - Padma Agro Farm, Rajshahi |
+| Operator | Momena Begum | `operator2@krishihaat.com` | `Operator@123` | Verified - Haor Fresh Producers, Sylhet |
+| Buyer (User) | Nadia Rahman | `user1@krishihaat.com` | `User@1234` | Buyer account |
+| Buyer (User) | Tanvir Ahmed | `user2@krishihaat.com` | `User@1234` | Buyer account |
 
-- `<ADMIN_EMAIL>` and `<ADMIN_PASSWORD>` are the values of the `ADMIN_EMAIL` and `ADMIN_PASSWORD` environment variables.
-- Create or update the admin account with `npm run create-admin`.
-- Operators and buyers register through the client; admins verify operators via `PATCH /api/admin/users/:id/verify`.
+- Additional seeded accounts: `user3@krishihaat.com` / `User@1234`, `user4@krishihaat.com` / `User@1234`, and an unverified operator `operator3@krishihaat.com` / `Operator@123` for testing the admin verification flow.
+- Buyers and operators can also self-register through the client; admins verify operators via `PATCH /api/admin/users/:id/verify`.
+- The admin account can be recreated or updated with `npm run create-admin`.
 
 ## Tech stack & npm packages
 
@@ -48,6 +52,7 @@ Requirements: Node.js 20+ and a MongoDB database (local or Atlas).
 ```bash
 npm install
 cp .env.example .env   # fill in the values
+npm run seed           # optional: populate demo accounts, crops, batches, orders and payments
 npm run dev            # starts on http://localhost:5000
 ```
 
@@ -57,6 +62,7 @@ npm run dev            # starts on http://localhost:5000
 | :--- | :--- |
 | `npm run dev` | Start with nodemon (auto-reload) |
 | `npm run start` | Start with plain Node.js |
+| `npm run seed` | Seed demo accounts, crops, batches, orders and payments (idempotent, safe to re-run) |
 | `npm run create-admin` | Create/update the admin account from `ADMIN_EMAIL` / `ADMIN_PASSWORD` |
 
 ### Environment variables
@@ -97,8 +103,19 @@ src/
     admin/                   Admin stats, users, verification, all batches, transactions
     ai/                      Harvest Assistant chat endpoint (Gemini)
     upload/                  Protected image upload to ImgBB
-  seed/                      create-admin.js
+  seed/                      create-admin.js, seed.js
 ```
+
+### Seed data (`npm run seed`)
+
+`npm run seed` is idempotent (safe to run repeatedly) and creates a complete demo dataset:
+
+- Admin account from `ADMIN_EMAIL` / `ADMIN_PASSWORD`, 2 verified operators, 1 unverified operator and 4 buyers (credentials above).
+- 11 active crops across all six categories plus 1 inactive crop for testing admin activation.
+- 15 harvest batches: 11 open (including 1 sold out), 1 dispatched, 2 delivered and 1 cancelled.
+- 25 orders and 24 payment records, including VALID paid orders, FAILED and CANCELLED attempts, and a paid order marked `refund_pending` on a cancelled batch.
+
+The live site already has demo data seeded with the same accounts, including successful SSLCommerz sandbox payments.
 
 ### Database collections
 
@@ -166,6 +183,8 @@ Set these environment variables in Vercel:
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`
 
 Ensure the deployed client URL is present in both the CORS allowed origins (`CLIENT_URL`) and BetterAuth `trustedOrigins`, and that SSLCommerz `success_url`/`fail_url`/`cancel_url` point to the deployed server.
+
+To populate a fresh database with demo data, run `npm run seed` with the production `MONGODB_URI`, `DB_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `ADMIN_NAME` set in the environment.
 
 ## Related repository
 
